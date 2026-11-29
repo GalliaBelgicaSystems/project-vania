@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "rooms_checked": 16,
+  "connections_checked": 15,
+  "traversal": {
+    "max_jump_rise": 4,
+    "max_jump_span": 5
+  },
+  "rooms_reachable": 16,
+  "rooms_unreachable": {},
+  "rooms_standing": {
+    "0": 48,
+    "1": 53,
+    "2": 47,
+    "3": 46,
+    "4": 48,
+    "5": 72,
+    "6": 53,
+    "7": 58,
+    "8": 38,
+    "9": 61,
+    "10": 60,
+    "11": 50,
+    "12": 59,
+    "13": 75,
+    "14": 58,
+    "15": 53
+  }
+}

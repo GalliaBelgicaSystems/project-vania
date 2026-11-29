@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "seed": 12345,
+  "rooms": 16,
+  "room_bytes_each": 1924,
+  "rooms_bytes_total": 30784,
+  "tileset_tiles": 12,
+  "tileset_bytes": 384,
+  "palettes_bytes": 128,
+  "world_bin_bytes": 155,
+  "checks": {
+    "tiles_4bpp": true,
+    "palette_16_colors": true,
+    "palette_bgr555": true,
+    "tile_index_fits_10bit": true,
+    "room_map_fits_32x32": true
+  }
+}
