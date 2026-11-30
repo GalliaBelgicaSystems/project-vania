@@ -1,0 +1,13 @@
+name: harness
+on:
+  push:
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@main
+      - name: full validation gate
+        run: nix develop --accept-flake-config --command make validate JOBS=4

@@ -1,11 +1,26 @@
 # Headless Gameplay Harness
 
-Runs deterministic gameplay scenarios against the real ROM in Mesen's
-`--testrunner` mode (fully headless, no display needed). The runner
-(`tools/harness/run.py`) translates each `tools/scenarios/*.json` into a
-generated Lua driver, boots an isolated Mesen home per scenario, and
-reports `SCENARIO / STATUS / DETAIL` lines plus a totals count and a
-meaningful exit code.
+Runs deterministic gameplay scenarios against the real ROM, fully
+headless (no display needed), via two backends selected per scenario
+by its `"backend"` field. The runner (`tools/harness/run.py`) boots
+an isolated home/workdir per scenario and reports `SCENARIO / STATUS /
+DETAIL` lines plus a totals count and a meaningful exit code.
+
+* `"mesen"` (default): each JSON is translated into a generated Lua
+driver executed in Mesen's `--testrunner` mode. Holds/pulses are
+per-frame WRAM writes (white-box).
+* `"libretro"`: the scenario drives REAL emulated button presses
+through `tools/harness/snesrun` (a minimal C frontend around the
+snes9x libretro core from the Nix shell: `make harness-tools` builds
+`build/snesrun`, the runner locates the core via `--core` /
+`$LIBRETRO_CORE` / newest `/nix/store/*libretro-snes9x*` core).
+`inputs` lists held-button ranges by real button name
+(`b y select start up down left right a x l r`, 1-based inclusive
+frames); WRAM is sampled per frame (`--settle N` skips boot frames,
+default = max assert `tfrom`) and the runner evaluates the same
+assertion ops from the run's `TRACK addr first last min max` lines.
+Prefer `libretro` for anything that presses a button (edges included);
+keep `mesen` for observational/white-box scenarios.
 
 ```bash
 make test-harness              # all scenarios, parallel (JOBS defaults to CPU count)
@@ -37,7 +52,25 @@ Exit codes: `0` = all passed, `1` = a scenario failed, `2` = harness/infra error
 Assertion ops: `eq ne gt lt gte lte` (final value vs `value`),
 `increased` / `decreased` (final vs sample at `tfrom`, net delta at
 least `min` — robust to hitting a wall mid-run), `moved` (tracked
-min/max range over `[tfrom, tto]` at least `min` — for arcs).
+min/max range over `[tfrom, tto]` at least `min` — for arcs). On the
+libretro backend the range covers `[settle, frames]` (`tto` is
+ignored) and `eq`-family ops read the final sample.
+
+```jsonc
+{
+  "name": "jump_edge",
+  "backend": "libretro",
+  "frames": 400,
+  "inputs": [{"from": 60, "to": 75, "buttons": ["a"]}],
+  "asserts": [
+    {"addr": "0x7E010A", "size": 2, "op": "moved", "tfrom": 30, "min": 512},
+    {"addr": "0x7E0107", "size": 1, "op": "eq", "value": 1}
+  ]
+}
+```
+
+A libretro scenario must not mix `inputs` with `holds`/`pulses`
+(the runner rejects that loudly).
 All values are unsigned raw bytes/words; addresses are full 24-bit
 CPU-bus addresses (`0x7E....`).
 
@@ -72,9 +105,11 @@ symbol reader. (A future improvement is generating it from the `.sym`.)
   for it — `tfrom: 30` is the current convention.
 * `UpdatePlayer` reads held JOY1/JOY2 *before* `ReadJoy` refreshes them
   from hardware each frame, so per-frame rewrites faithfully model held
-  buttons. One-shot EDGE2 pokes do **not** produce jumps in this Mesen
-  build (see quirks), so `jump_physics` pokes `PLAYER_VY` directly and
-  asserts the arc + landing.
+  buttons. Real button *edges* (A-press jump, L/R room cycle) cannot go
+  through this path — they are covered by the `libretro` backend
+  (`jump_edge`, `room_cycle`), which drives the actual joypad latch.
+  `jump_physics` (mesen) additionally covers the gravity/landing arc
+  itself via a direct `PLAYER_VY` impulse.
 
 ## Mesen quirks (verified Nov 2026, Mesen 2.1.1 via Nix)
 
@@ -102,6 +137,9 @@ symbol reader. (A future improvement is generating it from the `.sym`.)
    sampling, keep runs short (≤600 frames).
 2. Prefer net-displacement (`increased`/`decreased`) or range (`moved`)
    assertions over exact end positions — they survive wall stops.
+3. If the scenario presses/holds a button, use `"backend":
+   "libretro"` with real button names — never fake joypad state with
+   WRAM pokes when the point under test is the input path itself.
 3. Run it: `make test-scenario SCENARIO=<name>`, then the full
    `make test-harness` before pushing.
 4. If the scenario needs a new gameplay observable, expose it in WRAM

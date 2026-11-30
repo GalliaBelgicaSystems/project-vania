@@ -9,12 +9,13 @@ WORLD_JSON = sample_build/world.json
 ROM = $(BUILD_DIR)/metroidvania.sfc
 LINKFILE = $(BUILD_DIR)/linkfile
 OBJ = $(BUILD_DIR)/main.o
+SNESRUN = $(BUILD_DIR)/snesrun
 
 DATA_STAMP = $(DATA_DIR)/.stamp
 
 JOBS ?= $(shell nproc 2>/dev/null || echo 4)
 
-.PHONY: generate rom test run screenshot clean validate test-harness test-scenario
+.PHONY: generate rom test run screenshot clean validate test-harness test-scenario harness-tools
 
 generate: $(DATA_STAMP)
 
@@ -40,11 +41,17 @@ test: $(ROM)
 run: $(ROM)
 	Mesen $(ROM)
 
-test-harness: $(ROM)
-	python3 tools/harness/run.py --jobs $(JOBS)
+harness-tools: $(SNESRUN)
 
-test-scenario: $(ROM)
-	python3 tools/harness/run.py --jobs 1 --scenario $(SCENARIO)
+$(SNESRUN): tools/harness/snesrun.c tools/harness/libretro.h
+	mkdir -p $(BUILD_DIR)
+	cc -O2 -o $(SNESRUN) tools/harness/snesrun.c
+
+test-harness: $(ROM) $(SNESRUN)
+	python3 tools/harness/run.py --jobs $(JOBS) --snesrun $(SNESRUN)
+
+test-scenario: $(ROM) $(SNESRUN)
+	python3 tools/harness/run.py --jobs 1 --scenario $(SCENARIO) --snesrun $(SNESRUN)
 
 validate: generate rom test test-harness
 

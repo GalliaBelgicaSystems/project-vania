@@ -1,0 +1,10 @@
+{
+  "name": "npc_patrol",
+  "frames": 600,
+  "comment": "Observational: no input. NPC 0 must patrol (its Q8.8 X range over 10s dwarfs the 0.5px/frame step even with wall/ledge flips). Mesen backend: no buttons involved, white-box pokes would prove nothing here.",
+  "holds": [],
+  "pulses": [],
+  "asserts": [
+    {"addr": "0x7E010E", "size": 2, "op": "moved", "tfrom": 30, "min": 2048, "comment": "NPC0_X range >= 8px over the run"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "room_cycle",
+  "backend": "libretro",
+  "frames": 300,
+  "comment": "Press L (real edge): room index must advance 0 -> 1 with the room reloaded and the player respawned (PLAYER_X back at spawn, nonzero).",
+  "inputs": [
+    {"from": 60, "to": 66, "buttons": ["l"]}
+  ],
+  "asserts": [
+    {"addr": "0x7E0106", "size": 1, "op": "increased", "tfrom": 30, "min": 1, "comment": "ROOMIDX advanced past 0"},
+    {"addr": "0x7E0108", "size": 2, "op": "gt", "value": 0, "comment": "player respawned in the new room"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "jump_edge",
+  "backend": "libretro",
+  "frames": 400,
+  "comment": "Press A (real edge through $4218/EDGE2) mid-run: gravity must integrate PLAYER_Y through an arc and landing must restore ONGROUND. Held A must produce exactly one jump (EDGE2 fires on rising edge only).",
+  "inputs": [
+    {"from": 60, "to": 75, "buttons": ["a"]}
+  ],
+  "asserts": [
+    {"addr": "0x7E010A", "size": 2, "op": "moved", "tfrom": 30, "min": 512, "comment": "arc spans 2px+ vertically"},
+    {"addr": "0x7E0107", "size": 1, "op": "eq", "value": 1, "comment": "landed again by end of run"}
+  ]
+}

@@ -1,23 +1,31 @@
 #!/usr/bin/env python3
 """Headless SNES gameplay harness: runs JSON scenarios against the ROM.
 
-Each scenario in tools/scenarios/*.json is translated into a small Lua
+Two backends, chosen per scenario by its "backend" field:
+
+* "mesen" (default): the scenario is translated into a small Lua
 driver that Mesen executes in --testrunner mode (no display needed).
 The driver applies scheduled WRAM writes (held inputs, one-shot pokes),
 evaluates assertions against WRAM at the end of the run, and exits with
-0 (PASS) or 1 (FAIL). This script collects the results, optionally in
-parallel, and returns a meaningful process exit code.
+0 (PASS) or 1 (FAIL).
+* "libretro": the scenario drives REAL emulated button presses through
+tools/harness/snesrun (a minimal libretro frontend around the snes9x
+core, also headless). "inputs" lists held-button ranges by real button
+name; WRAM is sampled per frame and assertions are evaluated here in
+Python from snesrun's TRACK lines (addr first last min max).
 
-Why WRAM writes instead of emulated button presses: Mesen 2.1.1's Lua
-setInput does not reach the SNES auto-joypad latch in this build, so
-scenarios drive the game white-box: JOY1/JOY2 are (re)written every
-frame exactly as if the player held those buttons (UpdatePlayer reads
-JOY1 before ReadJoy refreshes it from hardware, so held-state pokes
-are faithful). See docs/HARNESS.md for the full contract and quirks.
+Why two backends: Mesen 2.1.1's Lua setInput does not reach the SNES
+auto-joypad latch in this build, so mesen scenarios drive the game
+white-box (JOY1/JOY2 rewrites every frame, faithful for held state;
+see docs/HARNESS.md). The libretro backend covers what white-box
+pokes cannot: real button edges (A jump, L/R room cycle). Prefer
+libretro for any scenario that presses a button; keep mesen for
+observational/white-box scenarios.
 
 Usage:
     python3 tools/harness/run.py [--jobs N] [--scenario NAME]
                                  [--rom PATH] [--mesen-bin PATH]
+                                 [--snesrun PATH] [--core PATH]
 
 Exit codes: 0 = all scenarios passed, 1 = a scenario failed,
 2 = harness/infra error.
@@ -37,6 +45,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent.parent
 SCEN_DIR = REPO / "tools" / "scenarios"
 DEFAULT_ROM = REPO / "build" / "metroidvania.sfc"
+DEFAULT_SNESRUN = REPO / "build" / "snesrun"
 
 MESEN_SETTINGS = {
     "Debug": {
@@ -184,11 +193,133 @@ def find_mesen(explicit: str | None) -> str:
     raise SystemExit("ERROR: Mesen binary not found (set --mesen-bin or run inside nix develop)")
 
 
-def run_one(scenario_path: Path, rom: Path, mesen_bin: str,
+def find_core(explicit: str | None) -> str:
+    if explicit:
+        return explicit
+    env = os.environ.get("LIBRETRO_CORE")
+    if env:
+        return env
+    cands = sorted(Path("/nix/store").glob(
+        "*libretro-snes9x*/lib/retroarch/cores/*snes9x*.so"),
+        key=lambda p: p.stat().st_mtime)
+    if cands:
+        return str(cands[-1])
+    raise SystemExit(
+        "ERROR: snes9x libretro core not found "
+        "(set --core or $LIBRETRO_CORE, or run inside nix develop)")
+
+
+def eval_libretro_assert(a: dict, obs: dict[int, tuple]) -> tuple[bool, str]:
+    """Evaluate one assert against TRACK samples. obs maps bus addr to
+    (first, last, mn, mx, size). Returns (ok, detail)."""
+    addr = int(a["addr"], 16) if isinstance(a["addr"], str) else int(a["addr"])
+    size = int(a.get("size", 1))
+    op = a["op"]
+    if addr not in obs:
+        return (False, "no TRACK sample for addr %#x" % addr)
+    first, last, mn, mx, _osz = obs[addr]
+    mask = (1 << (8 * size)) - 1
+    first, last, mn, mx = first & mask, last & mask, mn & mask, mx & mask
+    if op == "eq":
+        return (last == a["value"], "last=%d" % last)
+    if op == "ne":
+        return (last != a["value"], "last=%d" % last)
+    if op == "gt":
+        return (last > a["value"], "last=%d" % last)
+    if op == "lt":
+        return (last < a["value"], "last=%d" % last)
+    if op == "gte":
+        return (last >= a["value"], "last=%d" % last)
+    if op == "lte":
+        return (last <= a["value"], "last=%d" % last)
+    if op == "increased":
+        ok = last >= first and (last - first) >= int(a.get("min", 1))
+        return (ok, "first=%d last=%d" % (first, last))
+    if op == "decreased":
+        ok = first >= last and (first - last) >= int(a.get("min", 1))
+        return (ok, "first=%d last=%d" % (first, last))
+    if op == "moved":
+        ok = (mx - mn) >= int(a.get("min", 1))
+        return (ok, "range=%d" % (mx - mn))
+    return (False, "unknown op %r" % op)
+
+
+def run_one_libretro(scenario: dict, _name: str, rom: Path, snesrun: str,
+                     core: str, timeout_s: int = 180) -> tuple[str, str, str]:
+    """Run a single scenario through snesrun + snes9x libretro core."""
+    name = scenario.get("name", _name)
+    if scenario.get("holds") or scenario.get("pulses"):
+        return (name, "ERROR",
+                "libretro scenario must use inputs, not holds/pulses")
+    inputs = scenario.get("inputs", [])
+    asserts = scenario.get("asserts", [])
+    frames = int(scenario.get("frames", 120))
+    settle = int(scenario.get("settle", max(
+        [int(a.get("tfrom", 30)) for a in asserts] or [30])))
+    if settle < 1:
+        settle = 1
+    workdir = Path(tempfile.mkdtemp(prefix="snes-harness-"))
+    try:
+        inp = workdir / "input.txt"
+        with inp.open("w") as f:
+            for r in inputs:
+                f.write("%d %d %s\n" % (
+                    int(r["from"]), int(r["to"]), ",".join(r["buttons"])))
+        cmd = [snesrun, "--core", core, "--rom", str(rom),
+               "--frames", str(frames), "--settle", str(settle),
+               "--input", str(inp)]
+        for a in asserts:
+            cmd += ["--track", "%s:%d" % (a["addr"], int(a.get("size", 1)))]
+        proc = subprocess.run(cmd, cwd=str(workdir), capture_output=True,
+                              text=True, timeout=timeout_s)
+        obs: dict[int, tuple] = {}
+        got_frames = 0
+        for line in (proc.stdout or "").splitlines():
+            parts = line.split()
+            if parts[:1] == ["TRACK"] and len(parts) == 6:
+                _, addr, first, last, mn, mx = parts
+                obs[int(addr)] = (int(first), int(last), int(mn),
+                                  int(mx), None)
+            elif parts[:1] == ["FRAMES"] and len(parts) == 2:
+                got_frames = int(parts[1])
+        if proc.returncode != 0 or got_frames != frames:
+            tail = "\n".join((proc.stderr or "").splitlines()[-5:])
+            return (name, "ERROR",
+                    "exit=%d frames=%d/%d | %s"
+                    % (proc.returncode, got_frames, frames, tail))
+        for a in asserts:
+            ok, detail = eval_libretro_assert(a, obs)
+            if not ok:
+                return (name, "FAIL",
+                        "assert=%s addr=%s %s" % (a["op"], a["addr"], detail))
+        return (name, "PASS",
+                "HARNESS RESULT name=%s status=PASS frames=%d" % (name, frames))
+    except subprocess.TimeoutExpired:
+        return (name, "ERROR", "timed out after %ds" % timeout_s)
+    except Exception as exc:  # noqa: BLE001 - report as harness error
+        return (name, "ERROR", "harness exception: %s" % exc)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+def run_one(scenario_path: Path, rom: Path, mesen_bin: str | None,
+            snesrun: str, core: str | None,
             timeout_s: int = 180) -> tuple[str, str, str]:
     """Run a single scenario. Returns (name, status, detail)."""
     scenario = json.loads(scenario_path.read_text())
     name = scenario.get("name", scenario_path.stem)
+    backend = scenario.get("backend", "mesen")
+    if backend not in ("mesen", "libretro"):
+        return (name, "ERROR", "unknown backend %r" % (backend,))
+    if backend == "libretro":
+        if not Path(snesrun).exists():
+            return (name, "ERROR",
+                    "snesrun not found: %s (run `make build/snesrun` first)"
+                    % snesrun)
+        return run_one_libretro(scenario, name, rom, snesrun,
+                                find_core(core))
+    if mesen_bin is None:
+        return (name, "ERROR", "mesen backend needs --mesen-bin")
     workdir = Path(tempfile.mkdtemp(prefix="snes-harness-"))
     try:
         home = workdir / "home"
@@ -234,12 +365,18 @@ def main() -> int:
                     help="run a single scenario by name")
     ap.add_argument("--rom", type=Path, default=DEFAULT_ROM)
     ap.add_argument("--mesen-bin", default=None)
+    ap.add_argument("--snesrun", default=str(DEFAULT_SNESRUN))
+    ap.add_argument("--core", default=None,
+                    help="snes9x libretro core (.so); default: $LIBRETRO_CORE "
+                    "or newest /nix/store/*libretro-snes9x* core")
     args = ap.parse_args()
 
     if not args.rom.exists():
         print("ERROR: ROM not found: %s (run `make rom` first)" % args.rom)
         return 2
-    mesen_bin = find_mesen(args.mesen_bin)
+    mesen_bin = find_mesen(args.mesen_bin) if any(
+        json.loads(p.read_text()).get("backend", "mesen") == "mesen"
+        for p in sorted(SCEN_DIR.glob("*.json"))) else None
 
     paths = sorted(SCEN_DIR.glob("*.json"))
     if args.scenario:
@@ -255,8 +392,12 @@ def main() -> int:
 
     jobs = args.jobs or (os.cpu_count() or 4)
     results: list[tuple[str, str, str]] = []
+    # Workers run with cwd=their temp workdir, so the frontend path must be
+    # absolute before we fan out.
+    snesrun = str(Path(args.snesrun).resolve())
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as ex:
-        futs = {ex.submit(run_one, p, args.rom, mesen_bin): p for p in paths}
+        futs = {ex.submit(run_one, p, args.rom, mesen_bin, snesrun,
+                          args.core): p for p in paths}
         for fut in concurrent.futures.as_completed(futs):
             results.append(fut.result())
     results.sort(key=lambda r: r[0])

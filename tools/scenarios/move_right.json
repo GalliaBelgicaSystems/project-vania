@@ -1,11 +1,11 @@
 {
   "name": "move_right",
+  "backend": "libretro",
   "frames": 150,
-  "comment": "Hold Right (JOY1 bit0) via per-frame WRAM writes; PLAYER_X (Q8.8) must grow. UpdatePlayer reads JOY1 before ReadJoy refreshes it, so held-state pokes are faithful.",
-  "holds": [
-    {"from": 5, "to": 150, "addr": "0x7E0100", "size": 1, "value": 1}
+  "comment": "Hold Right on the real emulated joypad; PLAYER_X (Q8.8) must grow. Ex-start wall: spawn has open floor to the right.",
+  "inputs": [
+    {"from": 5, "to": 150, "buttons": ["right"]}
   ],
-  "pulses": [],
   "asserts": [
     {"addr": "0x7E0108", "size": 2, "op": "increased", "tfrom": 30, "min": 256, "comment": "net +1px after boot settles"}
   ]

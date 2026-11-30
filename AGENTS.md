@@ -3,10 +3,13 @@
 This file defines the operational contract for AI coding agents working on
 this project. It is adapted from the `AGENTS.md` in `../kaartenheld/`:
 environment discipline, make-target workflow, hardware-native code
-philosophy, and screenshot-as-secondary-evidence principles are reused;
-everything about the debug harness, scenarios, and telemetry does NOT
-apply here (this project has no harness — `tools/check_rom.py` plus a
-headless boot screenshot are the validation).
+philosophy, and screenshot-as-secondary-evidence principles are reused.
+Adapted, not copied: this project HAS its own smaller harness — JSON
+scenarios in `tools/scenarios/` run headlessly two ways (Mesen Lua
+driver for white-box/observational checks, snes9x-libretro frontend
+`tools/harness/snesrun.c` for real button presses) — so the
+kaartenheld debug-harness/telemetry/RNG apparatus does NOT apply; see
+`docs/HARNESS.md` for this project's contract.
 
 Playable target: **native SNES ROM** (`build/metroidvania.sfc`). The Unity
 project in this repo is a gameplay/tuning reference only — do not extend
@@ -40,7 +43,7 @@ All common operations are exposed through `make` targets:
 |-------------------|-----------------------------------------------------------|
 | `make generate`   | Export `snes_data/` from `sample_build/world.json`       |
 | `make rom`        | Assemble + link `build/metroidvania.sfc` (WLA-DX, LoROM)  || `make test`        | Validate header, checksum, vectors, 16 room blobs  |
-| `make test-harness`| Run all gameplay scenarios headlessly (Mesen testrunner, parallel; `JOBS=4` on CI) |
+| `make test-harness`| Run all gameplay scenarios headlessly (Mesen + snes9x-libretro backends, parallel; `JOBS=4` on CI) |
 | `make test-scenario SCENARIO=move_right` | Run one scenario (fast feedback loop) |
 | `make run`         | Play the ROM in Mesen (needs a real display)          |
 | `make validate`    | `generate` + `rom` + `test` + `test-harness` — the full gate, run before push |
@@ -167,7 +170,7 @@ Follow them; do not "simplify" around them.
 
 # 8. Validation Is Authoritative, Screenshots Are Secondary
 
-`make test-harness` is the gameplay gate (boots the real ROM headlessly and asserts WRAM state per `docs/HARNESS.md`); `tools/check_rom.py` is the structural gate (header title, checksum pair,
+`make test-harness` is the gameplay gate (boots the real ROM headlessly and asserts WRAM state per `docs/HARNESS.md`, via Mesen Lua drivers and real-input snes9x-libretro runs); `tools/check_rom.py` is the structural gate (header title, checksum pair,
 reset/NMI vectors in `$8000–$FFFF`, exactly 16 room blobs, tilemap
 ranges). When debugging, prefer in this order:
 

@@ -16,7 +16,11 @@
   outputs = { self, nixpkgs, flake-utils }:
     flake-utils.lib.eachDefaultSystem (system:
       let
-        pkgs = import nixpkgs { inherit system; };
+        pkgs = import nixpkgs {
+          inherit system;
+          config.allowUnfreePredicate = pkg:
+            builtins.elem (nixpkgs.lib.getName pkg) [ "libretro-snes9x" ];
+        };
         py = pkgs.python3.withPackages (ps: [ ps.pillow ]);
       in
       {
@@ -39,7 +43,9 @@
           name = "snes-dev-shell";
           buildInputs = [
             pkgs.wla-dx
+            pkgs.gcc
             pkgs.mesen
+            pkgs.libretro.snes9x
             pkgs.xvfb-run
             pkgs.imagemagick
             pkgs.gnumake
