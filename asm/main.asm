@@ -16,7 +16,7 @@
     LOROM
     SLOWROM
     CARTRIDGETYPE $00
-    ROMSIZE $09
+    ROMSIZE $06
     SRAMSIZE $00
     COUNTRY $01
     LICENSEECODE $00
@@ -61,7 +61,9 @@
 .DEFINE NPC_STEP $0080
 .DEFINE NPC_RANGE $2800
 
-; ---- WRAM: DBR=$7E after reset, so plain 16-bit addresses ----
+; ---- game state lives in bank-0 work RAM ($0000-$1FFF): DBR stays $00 so
+; absolute accesses hit hardware regs ($2100/$4200); ROM data uses
+; explicit long/bank addressing. ----
 .DEFINE JOY1 $0100
 .DEFINE JOY2 $0101
 .DEFINE PREV1 $0102
@@ -103,7 +105,7 @@ Start:
     TXS
     SEP #$10
     .INDEX 8
-    LDA #$7E
+    LDA #$00
     PHA
     PLB
     REP #$20
@@ -113,14 +115,17 @@ Start:
     SEP #$20
     .ACCU 8
     STZ $4200
-    REP #$10
-    .INDEX 16
-    LDX #$2133
+    SEP #$10
+    .INDEX 8
+    LDX #$33
 ClrRegs:
     STZ $2100,X
     DEX
-    CPX #$2100
-    BCS ClrRegs
+    BPL ClrRegs
+    LDA #$8F
+    STA $2100
+    REP #$10
+    .INDEX 16
     LDA #$80
     STA $2115
     LDX #$0000
@@ -162,14 +167,15 @@ ClrOam:
     STA $2100
     LDA #$81
     STA $4200
+    CLI
 MainLoop:
     LDA NMIFLAG
     BEQ MainLoop
     STZ NMIFLAG
-    JSR ReadJoy
     JSR UpdatePlayer
     JSR UpdateNPCs
     JSR DrawSprites
+    JSR ReadJoy
     BRA MainLoop
 
 EmptyHandler:
@@ -209,7 +215,7 @@ LoadTilesOnce:
     STA $420B
     REP #$20
     .ACCU 16
-    LDX #$1000
+    LDX #$2000
     STX $2116
     LDA #SpritesData
     STA $4302
@@ -249,7 +255,8 @@ LoadRoom:
     REP #$10
     .ACCU 8
     .INDEX 16
-    LDX ROOMIDX
+    LDA ROOMIDX
+    TAX
     LDA.L RoomBankTab,X
     STA $4304
     REP #$20
@@ -268,7 +275,7 @@ LoadRoom:
     STA $2181
     LDA #$03
     STA $2182
-    LDA #$7E
+    LDA #$00
     STA $2183
     LDA #$00
     STA $4300
@@ -292,7 +299,7 @@ LoadRoom:
     STA $4300
     LDA #$18
     STA $4301
-    LDA #$7E
+    LDA #$00
     STA $4304
     LDA #$01
     STA $420B
@@ -396,6 +403,8 @@ JoyDone:
 
 ; ---------- probe: SCRATCH+2=X Q8.8, SCRATCH+4=Y pixel -> Z=1 free ----
 ProbeSolid:
+    PHP
+    PHX
     REP #$30
     .ACCU 16
     .INDEX 16
@@ -443,6 +452,11 @@ BitShift:
     BRA BitShift
 BitDone:
     AND SCRATCH+11
+    STA $011E
+    STZ $011F
+    PLX
+    PLP
+    LDA $011E
     RTS
 
 ; ---------- feet pixel y for tile column in A ----------
@@ -500,10 +514,14 @@ ResetActors:
     ASL A
     CLC
     ADC #$0004
+    XBA
     STA PLAYER_X
-    LDA #$00D0
-    STA PLAYER_Y
+    LDA ROOMBUF+16
+    JSR FloorYForX
+    STA PLAYER_Y+1
+    STZ PLAYER_Y
     STZ PLAYER_VY
+    STZ PLAYER_VY+1
     SEP #$20
     .ACCU 8
     STZ ONGROUND
@@ -560,7 +578,7 @@ N1Col:
     STA NPC1_X
     SEP #$20
     .ACCU 8
-    LDA #$FF
+    LDA #$01
     STA NPC1_DIR
     REP #$20
     .ACCU 16
@@ -587,6 +605,7 @@ UpdatePlayer:
     JSR TryMoveX
     BRA VertMove
 TryRight:
+    .ACCU 8
     LDA JOY1
     AND #$01
     BEQ VertMove
@@ -638,7 +657,7 @@ VyOk:
     AND #$00FF
     STA SCRATCH+4
     JSR ProbeSolid
-    BNE FellThrough
+    BEQ FellThrough
     LDA PLAYER_X
     CLC
     ADC #$0300
@@ -648,7 +667,7 @@ VyOk:
     AND #$00FF
     STA SCRATCH+4
     JSR ProbeSolid
-    BNE FellThrough
+    BEQ FellThrough
     LDA PLAYER_Y
     AND #$F800
     STA PLAYER_Y
@@ -777,17 +796,20 @@ NpcLoop:
     STA SCRATCH+6
     REP #$20
     .ACCU 16
+    LDY #$02
+    LDA (NPCPTR),Y
+    AND #$0001
+    BNE NpcRight
     LDA SCRATCH+2
-    LDY SCRATCH+4
-    BPL NpcRight
     SEC
     SBC #NPC_STEP
     BRA NpcNew
 NpcRight:
+    LDA SCRATCH+2
     CLC
     ADC #NPC_STEP
 NpcNew:
-    STA SCRATCH+7
+    STA SCRATCH+14
     SEC
     SBC SCRATCH+5
     BPL RangeAbs
@@ -798,13 +820,16 @@ RangeAbs:
     BCC RangeOk2
     JMP NpcFlip
 RangeOk2:
-    LDA SCRATCH+7
-    LDY SCRATCH+4
-    BPL AheadR
+    LDY #$02
+    LDA (NPCPTR),Y
+    AND #$0001
+    BNE AheadR
+    LDA SCRATCH+14
     SEC
     SBC #$0700
     BRA AheadDone
 AheadR:
+    LDA SCRATCH+14
     CLC
     ADC #$0700
 AheadDone:
@@ -818,13 +843,16 @@ AheadDone:
     BEQ WallOk1
     JMP NpcFlip
 WallOk1:
-    LDA SCRATCH+7
-    LDY SCRATCH+4
-    BPL AheadR2
+    LDY #$02
+    LDA (NPCPTR),Y
+    AND #$0001
+    BNE AheadR2
+    LDA SCRATCH+14
     SEC
     SBC #$0700
     BRA AheadDone2
 AheadR2:
+    LDA SCRATCH+14
     CLC
     ADC #$0700
 AheadDone2:
@@ -838,13 +866,16 @@ AheadDone2:
     BEQ WallOk2
     JMP NpcFlip
 WallOk2:
-    LDA SCRATCH+7
-    LDY SCRATCH+4
-    BPL AheadR3
+    LDY #$02
+    LDA (NPCPTR),Y
+    AND #$0001
+    BNE AheadR3
+    LDA SCRATCH+14
     SEC
     SBC #$0700
     BRA AheadDone3
 AheadR3:
+    LDA SCRATCH+14
     CLC
     ADC #$0700
 AheadDone3:
@@ -856,14 +887,18 @@ AheadDone3:
     BNE FloorOk
     JMP NpcFlip
 FloorOk:
-    LDA SCRATCH+7
+    LDA SCRATCH+14
     STA SCRATCH+2
     LDY #$00
     LDA SCRATCH+2
     STA (NPCPTR),Y
     INY
+    SEP #$20
+    .ACCU 8
     LDA SCRATCH+3
     STA (NPCPTR),Y
+    REP #$20
+    .ACCU 16
 NpcNext:
     SEP #$20
     .ACCU 8
@@ -874,10 +909,11 @@ NpcNext:
 NpcDone:
     RTS
 NpcFlip:
+    SEP #$20
+    .ACCU 8
     LDY #$02
-    LDA SCRATCH+4
-    EOR #$FF
-    INC A
+    LDA (NPCPTR),Y
+    EOR #$01
     STA (NPCPTR),Y
     JMP NpcNext
 
@@ -954,7 +990,7 @@ DrawSprites:
     STA $2104
     LDA #$00
     STA $2102
-    LDA #$02
+    LDA #$01
     STA $2103
     LDA #$2A
     STA $2104

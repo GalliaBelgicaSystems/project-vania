@@ -41,6 +41,7 @@
             pkgs.wla-dx
             pkgs.mesen
             pkgs.xvfb-run
+            pkgs.imagemagick
             pkgs.gnumake
             pkgs.git
             py
