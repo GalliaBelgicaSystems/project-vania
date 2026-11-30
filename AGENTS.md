@@ -142,7 +142,7 @@ Follow them; do not "simplify" around them.
   (forced blank) before VRAM/OAM setup.
 * **Input order in `MainLoop`:** `UpdatePlayer` → `UpdateNPCs` →
   `DrawSprites` → `ReadJoy`, gated on `NMIFLAG` from `VBlank` with `CLI`
-  enabled. `ReadJoy` arms `EDGE2` for the *next* frame.
+  enabled. `ReadJoy` arms `EDGE1`/`EDGE2` for the *next* frame.
 * **Collision probe contract** (`ProbeSolid`): inputs `SCRATCH+2` = X
   Q8.8, `SCRATCH+4` = Y pixel; preserves X, returns Z=1 when free.
   Landing checks branch on `BEQ` (free) toward `FellThrough`, not `BNE`.
@@ -227,8 +227,10 @@ is alive. Kill the emulator afterwards (`pkill -x snes9x` — never
 
 # 11. Controls & Content Invariants
 
-* D-pad moves, A jumps, L/R cycles the 16 rooms. Room index wraps
-  `AND #$0F`.
+* Left/Right d-pad moves, A jumps. L/R follow the room blob's
+  left/right neighbors (debug-cycle fallback `+/-1 & $0F` when the slot
+  is `-1`); d-pad Up/Down traverse the up/down exit neighbors, gated
+  on the exit-mask bits in `ROOMBUF+6` (`-1` neighbor = no travel).
 * Every room spawns exactly: 1 player (blue) + 2 patrolling NPCs
   (green, purple) at `ROOMBUF+16`/`+18` anchor columns, grounded via
   `FloorYForX`. NPCs patrol within `NPC_RANGE` and flip on walls/ledges.

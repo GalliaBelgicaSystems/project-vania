@@ -15962,6 +15962,26 @@
         "requires": [
           "double_jump"
         ]
+      },
+      {
+        "from": 1,
+        "to": 6,
+        "kind": "vertical"
+      },
+      {
+        "from": 5,
+        "to": 10,
+        "kind": "vertical"
+      },
+      {
+        "from": 9,
+        "to": 14,
+        "kind": "vertical"
+      },
+      {
+        "from": 13,
+        "to": 2,
+        "kind": "vertical"
       }
     ],
     "progression_items": [

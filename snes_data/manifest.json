@@ -7,7 +7,7 @@
   "tileset_tiles": 12,
   "tileset_bytes": 384,
   "palettes_bytes": 128,
-  "world_bin_bytes": 155,
+  "world_bin_bytes": 175,
   "checks": {
     "tiles_4bpp": true,
     "palette_16_colors": true,

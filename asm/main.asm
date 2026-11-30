@@ -82,6 +82,7 @@
 .DEFINE NPC1_DIR $0115
 .DEFINE NPC1_HOME $0116
 .DEFINE NPC_Y $0118
+.DEFINE EDGE1 $0119
 .DEFINE SCRATCH $0120
 .DEFINE NPCPTR $20
 .DEFINE ROOMBUF $0300
@@ -123,6 +124,7 @@ Start:
     STZ JOY2
     STZ PREV1
     STZ PREV2
+    STZ EDGE1
     STZ EDGE2
     STZ NMIFLAG
     STZ ROOMIDX
@@ -369,7 +371,10 @@ PalDone:
     .INDEX 8
     RTS
 
-; ---------- joypad + L/R room cycle ----------
+; ---------- joypad: L/R follow left/right neighbors (debug cycle
+; fallback), d-pad Up/Down traverse up/down exits via neighbors -----
+; ROOMBUF header: +6 exit mask (L=1,R=2,U=4,D=8), +8 left, +10 right,
+; +12 up, +14 down (words, $FFFF = none). Neighbor ids are 0-15.
 ReadJoy:
     SEP #$30
     .ACCU 8
@@ -393,26 +398,98 @@ WaitJoy:
     STA JOY1
     LDA SCRATCH+1
     STA JOY2
+    LDA JOY1
+    EOR PREV1
+    AND JOY1
+    STA EDGE1
+    LDA JOY2
     EOR PREV2
     AND JOY2
     STA EDGE2
     AND #$10
     BEQ NoPrevRoom
+    REP #$20
+    .ACCU 16
+    LDA ROOMBUF+8
+    CMP #$0010
+    BCC PrevNeighborOk
+    SEP #$20
+    .ACCU 8
     LDA ROOMIDX
     DEC A
     AND #$0F
     STA ROOMIDX
     JSR LoadRoom
     RTS
+PrevNeighborOk:
+    SEP #$20
+    .ACCU 8
+    STA ROOMIDX
+    JSR LoadRoom
+    RTS
 NoPrevRoom:
     LDA EDGE2
     AND #$20
-    BEQ JoyDone
+    BEQ NoNextRoom
+    REP #$20
+    .ACCU 16
+    LDA ROOMBUF+10
+    CMP #$0010
+    BCC NextNeighborOk
+    SEP #$20
+    .ACCU 8
     LDA ROOMIDX
     INC A
     AND #$0F
     STA ROOMIDX
     JSR LoadRoom
+    RTS
+NextNeighborOk:
+    SEP #$20
+    .ACCU 8
+    STA ROOMIDX
+    JSR LoadRoom
+    RTS
+NoNextRoom:
+    LDA EDGE1
+    AND #$08
+    BEQ NoUpRoom
+    LDA ROOMBUF+6
+    AND #$04
+    BEQ NoUpRoom
+    REP #$20
+    .ACCU 16
+    LDA ROOMBUF+12
+    CMP #$0010
+    BCS UpInvalid
+    SEP #$20
+    .ACCU 8
+    STA ROOMIDX
+    JSR LoadRoom
+    RTS
+UpInvalid:
+    SEP #$20
+    .ACCU 8
+NoUpRoom:
+    LDA EDGE1
+    AND #$04
+    BEQ JoyDone
+    LDA ROOMBUF+6
+    AND #$08
+    BEQ JoyDone
+    REP #$20
+    .ACCU 16
+    LDA ROOMBUF+14
+    CMP #$0010
+    BCS DownInvalid
+    SEP #$20
+    .ACCU 8
+    STA ROOMIDX
+    JSR LoadRoom
+    RTS
+DownInvalid:
+    SEP #$20
+    .ACCU 8
 JoyDone:
     RTS
 

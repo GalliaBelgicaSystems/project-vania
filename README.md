@@ -17,7 +17,8 @@ make validate        # generate data + build ROM + validate (header/checksum/roo
 make run             # play the ROM in Mesen
 ```
 
-Controls: **d-pad** move, **A** jump, **L/R** cycle rooms.
+Controls: **d-pad Left/Right** move, **A** jump, **L/R** step between
+neighbor rooms, **d-pad Up/Down** travel through up/down exits.
 
 ## How it fits together
 

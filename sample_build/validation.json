@@ -3,7 +3,7 @@
   "errors": [],
   "warnings": [],
   "rooms_checked": 16,
-  "connections_checked": 15,
+  "connections_checked": 19,
   "traversal": {
     "max_jump_rise": 4,
     "max_jump_span": 5

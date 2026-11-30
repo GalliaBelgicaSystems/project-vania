@@ -51,6 +51,18 @@ def main() -> int:
         tm = struct.unpack("<896H", rom[off + 20:off + 20 + 1792])
         if any((w & 0x3FF) >= 12 or ((w >> 10) & 7) >= 4 for w in tm):
             ok = fail(f"room {rid}: bad tilemap entry") and ok
+        # exit mask bits must agree with neighbor slots (-1 = none),
+        # and neighbors must be real room ids
+        left, right, up, down = struct.unpack("<4h", rom[off + 8:off + 16])
+        for bit, name, nb in ((0, "left", left), (1, "right", right),
+                              (2, "up", up), (3, "down", down)):
+            has_exit = bool(mask & (1 << bit))
+            has_nb = nb != -1
+            if has_exit != has_nb:
+                ok = fail(f"room {rid}: {name} exit bit={has_exit} "
+                          f"but neighbor={nb}") and ok
+            elif has_nb and not 0 <= nb < 16:
+                ok = fail(f"room {rid}: {name} neighbor {nb} out of range") and ok
     if ok:
         print("PASS")
         return 0

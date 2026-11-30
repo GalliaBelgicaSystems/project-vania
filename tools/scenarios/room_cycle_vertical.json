@@ -1,0 +1,13 @@
+{
+  "name": "room_cycle_vertical",
+  "backend": "libretro",
+  "frames": 300,
+  "comment": "L into room 1 (right neighbor), then d-pad Up traverses room 1's up exit to its vertical neighbor (room 6 with seed 12345). Up is free: UpdatePlayer ignores the d-pad Up/Down bits.",
+  "inputs": [
+    {"from": 60, "to": 66, "buttons": ["l"]},
+    {"from": 120, "to": 126, "buttons": ["up"]}
+  ],
+  "asserts": [
+    {"addr": "0x7E0106", "size": 1, "op": "eq", "value": 6, "comment": "ROOMIDX == vertical neighbor of room 1"}
+  ]
+}

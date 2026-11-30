@@ -85,6 +85,7 @@ From the `.DEFINE`s at the top of `asm/main.asm` (bank `$7E`):
 | `$7E0102`   | PREV1     | 1    | Previous-frame JOY1 (edge detect)    |
 | `$7E0103`   | PREV2     | 1    | Previous-frame JOY2                  |
 | `$7E0104`   | EDGE2     | 1    | Rising edges of JOY2 (jump/room keys)|
+| `$7E0119`   | EDGE1     | 1    | Rising edges of JOY1 (Up/Down travel)|
 | `$7E0105`   | NMIFLAG   | 1    | Set by VBlank NMI, cleared by MainLoop |
 | `$7E0106`   | ROOMIDX   | 1    | Current room 0-15                    |
 | `$7E0107`   | ONGROUND  | 1    | 1 when standing on solid ground      |
@@ -105,7 +106,8 @@ symbol reader. (A future improvement is generating it from the `.sym`.)
   for it — `tfrom: 30` is the current convention.
 * `UpdatePlayer` reads held JOY1/JOY2 *before* `ReadJoy` refreshes them
   from hardware each frame, so per-frame rewrites faithfully model held
-  buttons. Real button *edges* (A-press jump, L/R room cycle) cannot go
+  buttons. Real button *edges* (A-press jump, L/R room step, Up/Down
+  exit travel) cannot go
   through this path — they are covered by the `libretro` backend
   (`jump_edge`, `room_cycle`), which drives the actual joypad latch.
   `jump_physics` (mesen) additionally covers the gravity/landing arc

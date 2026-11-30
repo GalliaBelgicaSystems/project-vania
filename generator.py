@@ -377,6 +377,20 @@ def make_world(seed, room_count):
         if previous_biome_last is not None:
             edges.append({"from":previous_biome_last,"to":ids[0],"kind":"biome_transition","requires":None if bi==1 else ["dash"] if bi==2 else ["double_jump"]})
         previous_biome_last = ids[-1]
+    # Vertical links: pair every up-exit room with a down-exit room so no
+    # shaft is decorative. Shifted cross-biome pairing (up[i] -> down[i+1])
+    # keeps vertical travel from duplicating the horizontal spine. Edge
+    # direction is meaningful: from = the up side, to = the down side.
+    ups = sorted(r["room_id"] for r in rooms if "up" in r["exits"])
+    dns = sorted(r["room_id"] for r in rooms if "down" in r["exits"])
+    for i, u in enumerate(ups):
+        if not dns:
+            break
+        v = dns[(i + 1) % len(dns)]
+        if v == u and len(dns) > 1:
+            v = dns[(i + 2) % len(dns)]
+        if v != u:
+            edges.append({"from": u, "to": v, "kind": "vertical"})
     # Explicit progression items; placed in earlier biomes than their gates.
     progression = [
         {"ability":"dash","room_id":biome_room_ids[1][0],"purpose":"opens selected long-gap routes"},
@@ -399,7 +413,26 @@ def validate_world(world):
             if side not in ("left","right","up","down"): errors.append(f'Room {r["room_id"]}: invalid exit {side}')
     for e in world["world"]["connections"]:
         if e["from"] not in ids or e["to"] not in ids: errors.append(f'Invalid connection {e}')
-    # Verify graph connectivity ignoring ability gates; progression validation is a later milestone.
+    # Every up/down exit must have a vertical edge behind it, and every
+    # vertical edge must connect an up side to a down side.
+    rooms_by_id = {r["room_id"]: r for r in rooms}
+    up_linked = set()
+    down_linked = set()
+    for e in world["world"]["connections"]:
+        if e.get("kind") == "vertical":
+            a, b = e["from"], e["to"]
+            if "up" not in rooms_by_id.get(a, {}).get("exits", []):
+                errors.append(f"Vertical edge {a}->{b}: room {a} has no up exit")
+            if "down" not in rooms_by_id.get(b, {}).get("exits", []):
+                errors.append(f"Vertical edge {a}->{b}: room {b} has no down exit")
+            up_linked.add(a)
+            down_linked.add(b)
+    for r in rooms:
+        if "up" in r["exits"] and r["room_id"] not in up_linked:
+            errors.append(f'Room {r["room_id"]}: up exit has no vertical edge')
+        if "down" in r["exits"] and r["room_id"] not in down_linked:
+            errors.append(f'Room {r["room_id"]}: down exit has no vertical edge')
+    # Verify graph connectivity ignoring ability gates (catches dangling rooms).
     adj = {i:set() for i in ids}
     for e in world["world"]["connections"]:
         adj[e["from"]].add(e["to"]); adj[e["to"]].add(e["from"])
@@ -411,6 +444,37 @@ def validate_world(world):
             for v in adj[u]:
                 if v not in seen: seen.add(v); q.append(v)
     if seen != ids: errors.append(f"World graph disconnected: reached {len(seen)}/{len(ids)} rooms")
+    # Progression-aware reachability: walk the graph collecting abilities
+    # from progression items; gated edges need their ability first.
+    known_abilities = {"dash", "double_jump"}
+    item_room = {}
+    for p in world["world"].get("progression_items", []):
+        if p.get("ability") not in known_abilities:
+            errors.append(f'Unknown ability {p.get("ability")} in progression')
+        if p.get("room_id") not in ids:
+            errors.append(f'Progression {p.get("ability")}: invalid room {p.get("room_id")}')
+        item_room.setdefault(p.get("room_id"), set()).add(p.get("ability"))
+    if ids:
+        owned: set = set()
+        reach = {min(ids)}
+        changed = True
+        while changed:
+            changed = False
+            for rid in list(reach):
+                for ab in item_room.get(rid, ()):
+                    if ab not in owned:
+                        owned.add(ab); changed = True
+            for e in world["world"]["connections"]:
+                req = e.get("requires") or []
+                if all(r in owned for r in req):
+                    if e["from"] in reach and e["to"] not in reach:
+                        reach.add(e["to"]); changed = True
+                    if e["to"] in reach and e["from"] not in reach:
+                        reach.add(e["from"]); changed = True
+        if reach != ids:
+            blocked = sorted(ids - reach)
+            errors.append(f"Progression blocked: rooms {blocked} unreachable "
+                          f"with collected abilities {sorted(owned)}")
     # v0.2 physics-aware pass: every room must be traversable with the
     # bounded jump model (walk / fall / rise<=MAX_JUMP_RISE, span<=MAX_JUMP_SPAN).
     rooms_unreachable = {}

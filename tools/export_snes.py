@@ -149,13 +149,23 @@ def export_room(room, tile_index, neighbors):
 
 
 def neighbors_of(room, edges):
+    # Horizontal and biome-transition edges run left-to-right (from = left
+    # side, to = right side); vertical edges run bottom-to-top
+    # (from = up-exit side, to = down-exit side).
     nb = {}
     rid = room["room_id"]
     for e in edges:
-        if e["from"] == rid and "horizontal" in e.get("kind", ""):
-            nb.setdefault("right", e["to"])
-        elif e["to"] == rid and "horizontal" in e.get("kind", ""):
-            nb.setdefault("left", e["from"])
+        kind = e.get("kind", "")
+        if kind in ("horizontal", "biome_transition"):
+            if e["from"] == rid:
+                nb.setdefault("right", e["to"])
+            elif e["to"] == rid:
+                nb.setdefault("left", e["from"])
+        elif kind == "vertical":
+            if e["from"] == rid:
+                nb.setdefault("up", e["to"])
+            elif e["to"] == rid:
+                nb.setdefault("down", e["from"])
     return nb
 
 
