@@ -1,0 +1,11 @@
+{
+  "name": "no_crash",
+  "frames": 600,
+  "comment": "Run 10 idle seconds: the game must still be in room 0, grounded, with the NMI loop alive. Catches crashes and hangs (a hang trips the runner timeout).",
+  "holds": [],
+  "pulses": [],
+  "asserts": [
+    {"addr": "0x7E0106", "size": 1, "op": "eq", "value": 0},
+    {"addr": "0x7E0107", "size": 1, "op": "eq", "value": 1}
+  ]
+}

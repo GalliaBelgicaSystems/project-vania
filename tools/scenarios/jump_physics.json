@@ -1,0 +1,13 @@
+{
+  "name": "jump_physics",
+  "frames": 150,
+  "comment": "White-box jump impulse (PLAYER_VY = JUMP_VY): gravity must integrate Y through an arc (range >> 2px) and landing must restore ONGROUND. Known limitation: faking the A-button edge through EDGE2 is not observable in this Mesen build, so the impulse is poked directly; the edge path is covered by code inspection (same corrected $4218 byte as movement).",
+  "holds": [],
+  "pulses": [
+    {"frame": 40, "addr": "0x7E010C", "size": 2, "value": 64956}
+  ],
+  "asserts": [
+    {"addr": "0x7E010A", "size": 2, "op": "moved", "tfrom": 40, "tto": 150, "min": 512, "comment": "arc spans 2px+ vertically"},
+    {"addr": "0x7E0107", "size": 1, "op": "eq", "value": 1, "comment": "landed again by end of run"}
+  ]
+}

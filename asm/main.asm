@@ -115,6 +115,18 @@ Start:
     SEP #$20
     .ACCU 8
     STZ $4200
+; Zero game state: WRAM powers on with random contents on hardware.
+; A garbage ROOMIDX boots into a random/garbage room, garbage input
+; regs cause phantom first-frame edges, garbage NMIFLAG runs MainLoop
+; before the first real NMI.
+    STZ JOY1
+    STZ JOY2
+    STZ PREV1
+    STZ PREV2
+    STZ EDGE2
+    STZ NMIFLAG
+    STZ ROOMIDX
+    STZ ONGROUND
     SEP #$10
     .INDEX 8
     LDX #$33
@@ -638,11 +650,16 @@ NoJump:
     REP #$20
     .ACCU 16
     LDA PLAYER_VY
+    BMI VyRise
     CLC
     ADC #GRAVITY
     CMP #MAXFALL
     BCC VyOk
     LDA #MAXFALL
+    BRA VyOk
+VyRise:
+    CLC
+    ADC #GRAVITY
 VyOk:
     STA PLAYER_VY
     LDA PLAYER_Y

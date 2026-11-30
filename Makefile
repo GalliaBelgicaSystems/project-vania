@@ -12,7 +12,9 @@ OBJ = $(BUILD_DIR)/main.o
 
 DATA_STAMP = $(DATA_DIR)/.stamp
 
-.PHONY: generate rom test run screenshot clean validate
+JOBS ?= $(shell nproc 2>/dev/null || echo 4)
+
+.PHONY: generate rom test run screenshot clean validate test-harness test-scenario
 
 generate: $(DATA_STAMP)
 
@@ -38,7 +40,13 @@ test: $(ROM)
 run: $(ROM)
 	Mesen $(ROM)
 
-validate: generate rom test
+test-harness: $(ROM)
+	python3 tools/harness/run.py --jobs $(JOBS)
+
+test-scenario: $(ROM)
+	python3 tools/harness/run.py --jobs 1 --scenario $(SCENARIO)
+
+validate: generate rom test test-harness
 
 clean:
 	rm -rf $(BUILD_DIR) $(DATA_DIR)

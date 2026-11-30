@@ -1,0 +1,13 @@
+{
+  "name": "boot",
+  "frames": 90,
+  "comment": "Boots to room 0 with the player spawned and grounded. Boot takes ~20 frames (VRAM clear), hence generous frame budget.",
+  "holds": [],
+  "pulses": [],
+  "asserts": [
+    {"addr": "0x7E0106", "size": 1, "op": "eq", "value": 0, "comment": "ROOMIDX == room 0"},
+    {"addr": "0x7E0107", "size": 1, "op": "eq", "value": 1, "comment": "ONGROUND set by landing code"},
+    {"addr": "0x7E010A", "size": 2, "op": "eq", "value": 53248, "comment": "PLAYER_Y == 208px floor of room 0 spawn"},
+    {"addr": "0x7E0108", "size": 2, "op": "gt", "value": 0, "comment": "PLAYER_X spawned, nonzero"}
+  ]
+}

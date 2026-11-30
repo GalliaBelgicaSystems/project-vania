@@ -1,0 +1,13 @@
+{
+  "name": "move_left",
+  "frames": 220,
+  "comment": "Room-0 spawn sits ~8px from the left wall, so holding Left from boot moves nowhere. Walk right first for room, then hold Left and assert net leftward displacement over the second phase.",
+  "holds": [
+    {"from": 5, "to": 100, "addr": "0x7E0100", "size": 1, "value": 1},
+    {"from": 100, "to": 220, "addr": "0x7E0100", "size": 1, "value": 2}
+  ],
+  "pulses": [],
+  "asserts": [
+    {"addr": "0x7E0108", "size": 2, "op": "decreased", "tfrom": 100, "min": 256, "comment": "net -1px during the leftward phase"}
+  ]
+}

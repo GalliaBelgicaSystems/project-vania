@@ -39,10 +39,11 @@ All common operations are exposed through `make` targets:
 | Command           | What it does                                              |
 |-------------------|-----------------------------------------------------------|
 | `make generate`   | Export `snes_data/` from `sample_build/world.json`       |
-| `make rom`        | Assemble + link `build/metroidvania.sfc` (WLA-DX, LoROM)  |
-| `make test`       | Validate header, checksum, vectors, 16 room blobs         |
-| `make run`        | Play the ROM in Mesen (needs a real display)              |
-| `make validate`   | `generate` + `rom` + `test` — the full gate, run before push |
+| `make rom`        | Assemble + link `build/metroidvania.sfc` (WLA-DX, LoROM)  || `make test`        | Validate header, checksum, vectors, 16 room blobs  |
+| `make test-harness`| Run all gameplay scenarios headlessly (Mesen testrunner, parallel; `JOBS=4` on CI) |
+| `make test-scenario SCENARIO=move_right` | Run one scenario (fast feedback loop) |
+| `make run`         | Play the ROM in Mesen (needs a real display)          |
+| `make validate`    | `generate` + `rom` + `test` + `test-harness` — the full gate, run before push |
 
 `make validate` must pass before any commit. `build/metroidvania.sfc`
 is tracked in git (shipped ROM) — rebuild and commit it with gameplay
@@ -122,6 +123,8 @@ indirection. Routines own one responsibility (`LoadRoom`, `UpdatePlayer`,
 These rules encode a real boot-black-screen bug class fixed in Nov 2026.
 Follow them; do not "simplify" around them.
 
+* **Joypad bytes: `$4218` (JOY1L) = `AXLR----`, `$4219` (JOY1H) = `BYSTUDLR`.** The d-pad lives in `$4219`, not `$4218`. `ReadJoy` therefore maps `JOY1=$4219` (bit1 Left, bit0 Right) and `JOY2=$4218` (bit7 A, bit5 L, bit4 R). Reading them unswapped leaves the d-pad bits permanently zero — the game boots but nothing moves (fixed Nov 2026).
+* **Fall-speed cap applies to falling only.** `CMP #MAXFALL / BCC` is an *unsigned* compare: applied to a negative (rising) `PLAYER_VY` it wraps the jump into a fast fall, making rising impossible. Guard with `BMI` around the cap (fixed Nov 2026 — the harness `jump_physics` scenario covers it).
 * **Positions are Q8.8** (pixel in the high byte) unless noted. Physics
   steps derive from `snes_physics.inc` (Unity port, Q8.8, `/60` per frame
   at 60 fps): `MOVE_STEP`, `JUMP_VY`, `GRAVITY`, `MAXFALL`.
@@ -164,7 +167,7 @@ Follow them; do not "simplify" around them.
 
 # 8. Validation Is Authoritative, Screenshots Are Secondary
 
-`tools/check_rom.py` is the semantic gate (header title, checksum pair,
+`make test-harness` is the gameplay gate (boots the real ROM headlessly and asserts WRAM state per `docs/HARNESS.md`); `tools/check_rom.py` is the structural gate (header title, checksum pair,
 reset/NMI vectors in `$8000–$FFFF`, exactly 16 room blobs, tilemap
 ranges). When debugging, prefer in this order:
 
@@ -191,6 +194,8 @@ sleep 5
 DISPLAY=:99 import -window root /tmp/boot.png   # ImageMagick, in nix develop
 ```
 
+For gameplay assertions prefer `make test-scenario` / `make test-harness` (deterministic WRAM checks, no pixels); use this screenshot procedure only when the question is specifically visual.
+
 A healthy boot shows: snes9x prints `Map_LoROMMap`,
 `"METROIDVANIA SLICE" (NTSC)`, `Checksum OK`, keeps running (does not
 exit/crash), and the screenshot contains the rendered room — green tile
@@ -207,16 +212,13 @@ is alive. Kill the emulator afterwards (`pkill -x snes9x` — never
 1. **Understand** — read `asm/main.asm` sections, `snes_data/manifest.json`,
    and the relevant tool before touching code. Check `README.md` for the
    pipeline overview.
-2. **Reproduce** — `make validate`; for visual issues add the §9 boot
-   screenshot. Do not rely on `make run` (needs a display).
+2. **Reproduce** — `make test-scenario SCENARIO=<nearest>` (fast loop); for visual issues add the §9 boot screenshot. Do not rely on `make run` (needs a display).
 3. **Observe** — validator output, symbol file, screenshot pixel stats
    before modifying gameplay code.
 4. **Implement** — smallest change that fixes the behavior; keep
    `generator.py` the single source of truth; keep Unity the tuning
    reference (port, don't fork).
-5. **Validate** — `make validate` (full gate) plus the §9 headless boot
-   on every ROM-affecting change. If rendering changed, keep a boot
-   screenshot for the summary.
+5. **Validate** — `make validate` (full gate: generate + rom + check_rom + harness). If rendering changed, keep a §9 boot screenshot for the summary.
 
 ---
 
