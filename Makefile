@@ -15,7 +15,16 @@ DATA_STAMP = $(DATA_DIR)/.stamp
 
 JOBS ?= $(shell nproc 2>/dev/null || echo 4)
 
-.PHONY: generate rom test run screenshot clean validate test-harness test-scenario harness-tools
+# Canonical world: `make world` regenerates sample_build/ deterministically.
+# SEED=1337 won the Nov 2026 sweep (8 seeds): most balanced room-type mix
+# with the highest worst-room navigability (min 44 standing tiles).
+SEED ?= 1337
+ROOMS ?= 16
+
+.PHONY: generate rom test run screenshot clean validate test-harness test-scenario harness-tools world
+
+world:
+	python3 generator.py --seed $(SEED) --rooms $(ROOMS) --out sample_build/
 
 generate: $(DATA_STAMP)
 

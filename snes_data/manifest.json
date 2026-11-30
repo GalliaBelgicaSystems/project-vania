@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "seed": 12345,
+  "seed": 1337,
   "rooms": 16,
   "room_bytes_each": 1924,
   "rooms_bytes_total": 30784,
