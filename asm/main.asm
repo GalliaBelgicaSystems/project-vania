@@ -366,9 +366,12 @@ WaitJoy:
     LDA $4212
     AND #$01
     BNE WaitJoy
-    LDA $4218
-    STA SCRATCH
+; $4219 (JOY1H) = BYSTUDLR holds the d-pad; $4218 (JOY1L) = AXLR----.
+; JOY1 must be the d-pad byte (Left=$02, Right=$01), JOY2 the AXLR byte
+; (A=$80, L=$20, R=$10). Reading them unswapped left d-pad bits zero.
     LDA $4219
+    STA SCRATCH
+    LDA $4218
     STA SCRATCH+1
     LDA JOY1
     STA PREV1
